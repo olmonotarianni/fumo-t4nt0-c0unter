@@ -72,8 +72,8 @@
   .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .sw.p1 { background: var(--p1); } .sw.p2 { background: var(--p2); }
   .sw.full { background: var(--fg); } .sw.light { background: var(--fg); opacity: .35; }
-  .chart { display: flex; }
-  .day { flex: 1; min-width: 0; padding: 0 3px; }
+  .chart { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+  .day { flex: 0 0 calc(100% / 7); min-width: 0; padding: 0 3px; }
   .pair { height: 124px; display: flex; align-items: flex-end; justify-content: center; gap: 4px; border-bottom: 1px solid var(--line); }
   .col { width: 100%; max-width: 20px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .col .tv { font-size: 11px; color: var(--muted); line-height: 1.6; font-variant-numeric: tabular-nums; }
@@ -83,7 +83,7 @@
   .p1 .seg { background: var(--p1); } .p2 .seg { background: var(--p2); }
   .seg.b { opacity: .4; }
   .col.sel .stack { outline: 1px solid var(--fg); outline-offset: 2px; border-radius: 4px 4px 0 0; }
-  .dl { text-align: center; font-size: 11px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
+  .dl { text-align: center; font-size: 11px; line-height: 1.35; color: var(--muted); margin-top: 6px; white-space: nowrap; }
   .dinfo { min-height: 18px; font-size: 13px; color: var(--fg); margin: 10px 0 0; text-align: center; font-variant-numeric: tabular-nums; }
 
   .stats { margin-top: 24px; }
@@ -297,9 +297,7 @@ function renderDash() {
 
   const key = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const first = new Date(Math.min(...events.map(e => e.t))); first.setHours(0, 0, 0, 0);
-  let start = new Date(today); start.setDate(start.getDate() - 6);
-  if (first > start) start = first;
+  const start = new Date(ZERO); start.setHours(0, 0, 0, 0);   // si scorre fino al giorno dell'ora zero
   const days = [];
   for (const d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) days.push(new Date(d));
 
@@ -310,10 +308,15 @@ function renderDash() {
   const max = Math.max(1, ...days.flatMap(d => ["p1", "p2"].map(p => tot(data[key(d)][p]))));
   const unit = 96 / max;   // px per sigaretta
 
-  const label = d => d.toDateString() === today.toDateString() ? "oggi" : d.toLocaleDateString("it-IT", { weekday: "short" }) + " " + d.getDate();
+  const label = (d, i) => {
+    const top = d.toDateString() === today.toDateString() ? "oggi" : d.toLocaleDateString("it-IT", { weekday: "short" });
+    const mon = i === 0 || d.getDate() === 1 ? " " + d.toLocaleDateString("it-IT", { month: "short" }) : "";
+    return `${top}<br>${d.getDate()}${mon}`;
+  };
   const chart = document.getElementById("chart");
+  const keep = chart.scrollLeft, started = chart.dataset.init;
   chart.innerHTML = "";
-  for (const d of days) {
+  for (const [i, d] of days.entries()) {
     const k = key(d), day = document.createElement("div");
     day.className = "day";
     let cols = "";
@@ -323,9 +326,11 @@ function renderDash() {
       cols += `<div class="col ${p}${dashSel && dashSel.k === k && dashSel.p === p ? " sel" : ""}" data-k="${k}" data-p="${p}">` +
         `<span class="tv">${t || ""}</span><div class="stack">${seg(v.A, "a", !v.B)}${seg(v.B, "b", true)}</div></div>`;
     }
-    day.innerHTML = `<div class="pair">${cols}</div><div class="dl">${label(d)}</div>`;
+    day.innerHTML = `<div class="pair">${cols}</div><div class="dl">${label(d, i)}</div>`;
     chart.appendChild(day);
   }
+  chart.scrollLeft = started ? keep : chart.scrollWidth;   // all'apertura parte da oggi
+  chart.dataset.init = "1";
   chart.onclick = ev => {
     const c = ev.target.closest(".col");
     if (!c) return;
